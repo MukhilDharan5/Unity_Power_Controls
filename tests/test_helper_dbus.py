@@ -13,6 +13,7 @@ from ideapad_control_center.hardware.sysfs import Sysfs
 from ideapad_control_center.helper.service import ADMIN_ACTION, BUS_NAME, Helper, OBJECT_PATH
 from ideapad_control_center.helper.writer import ValidatedWriter
 from ideapad_control_center.helper.modifiers import ModifierOverride
+from ideapad_control_center.helper.media import MediaFnLock
 from ideapad_control_center.integrations.dbus import call
 from test_modifiers import Keyboard
 from evdev import ecodes
@@ -68,6 +69,7 @@ class HelperDBusTests(unittest.TestCase):
                     Gio.DBusNodeInfo.new_for_xml(POLKIT_XML).interfaces[0], polkit, None, None)
                 helper = Helper(provider)
                 helper.writer = ValidatedWriter(Sysfs(root), profile_managed=lambda: False)
+                helper.media = MediaFnLock(helper.writer)
                 input_fd, input_write = os.pipe()
                 self.addCleanup(os.close, input_fd)
                 self.addCleanup(os.close, input_write)
@@ -93,6 +95,9 @@ class HelperDBusTests(unittest.TestCase):
                         self.assertEqual(Sysfs(root).read("bus/platform/drivers/ideapad_acpi/VPC2004:00/fn_lock"), "0")
                         self.assertEqual(invoke(first, "SetControl", "(ssb)", ("cpu-boost", "0", True)), ("1",))
                         self.assertEqual(invoke(first, "RestoreControl", "(sb)", ("fn-lock", True)), ("0",))
+                        self.assertEqual(invoke(first, "SetMediaFnLock", "(b)", (True,)), (True,))
+                        self.assertEqual(invoke(first, "GetModifierOverride", "()", ()), (True, True, "1", ""))
+                        self.assertEqual(invoke(first, "SetMediaFnLock", "(b)", (False,)), (False,))
                         self.assertEqual(invoke(first, "SetControl", "(ssb)", ("fn-lock", "1", True)), ("0",))
                         self.assertEqual(len(authorizations), 1)
                         self.assertEqual(authorizations[0], (("system-bus-name", {"name": first_name}), ADMIN_ACTION, 1))
@@ -115,6 +120,14 @@ class HelperDBusTests(unittest.TestCase):
                         self.assertFalse(any(owner == first_name for owner, _ in helper.writer.originals))
                         self.assertEqual(Sysfs(root).read("bus/platform/drivers/ideapad_acpi/VPC2004:00/fn_lock"), "1")
                         self.assertFalse(helper.modifiers.owners)
+                        invoke(second, "SetControl", "(ssb)", ("fn-lock", "0", False))
+                        self.assertEqual(invoke(second, "SetMediaFnLock", "(b)", (True,)), (True,))
+                        second.close_sync(None)
+                        deadline = time.monotonic() + 2
+                        while helper.media.owners and time.monotonic() < deadline:
+                            time.sleep(0.01)
+                        self.assertFalse(helper.media.owners)
+                        self.assertEqual(Sysfs(root).read("bus/platform/drivers/ideapad_acpi/VPC2004:00/fn_lock"), "0")
                         completed.append(True)
                     except BaseException as error:
                         failures.append(error)

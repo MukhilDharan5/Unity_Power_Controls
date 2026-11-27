@@ -133,7 +133,7 @@ Changing `api-enabled` or `api-port` can disconnect clients and rotate the token
 | POST | `/v1/controls/{key}/restore` | Restore this connection's original value; conservation also restores charging mode (job) |
 | GET | `/v1/power` | System power profile service, profiles, holds and conflicts |
 | PUT | `/v1/power/profile` | Select a system profile or verified platform-profile fallback (job) |
-| GET | `/v1/utility` | Logical Fn Lock and modifier shortcut state |
+| GET | `/v1/utility` | Logical Fn Lock, Auto Fn Lock and modifier shortcut state |
 | PUT | `/v1/utility/modifier-override` | Temporarily disable Fn Lock while Ctrl, Shift or Alt is held (job) |
 | GET | `/v1/preferences` | Every preference, default, type and permitted range |
 | PATCH | `/v1/preferences` | Update supplied preferences; use Utility for modifier override (job) |
@@ -181,6 +181,8 @@ Inspect each control's `available`, `writable`, `reason`, `choices` and `value` 
 `PUT /v1/power/profile` takes `profile` and optional `interactive`. It uses the system power profile service when available, otherwise the verified `platform-profile` control. Query both sets of choices first. Service conflicts, supported-model checks, conservation/rapid-charge exclusivity and readback verification all remain active.
 
 ### Fn Lock and modifier shortcuts
+
+Set `auto-fn-lock` through `PATCH /v1/preferences` to opt into temporary Fn Lock for fullscreen media. This requires the updated helper and an already unlocked administrator session; background detection never opens an authorization prompt. `/v1/utility` includes `auto_fn_lock` with `enabled`, `active`, `fullscreen_media`, `busy` and `error`. Disabling the preference stops detection and restores automatic activation asynchronously. On KDE Plasma, the active fullscreen application is matched to its MPRIS player; other desktops require the player's own fullscreen report. Paused fullscreen playback remains active. An explicit Fn Lock choice overrides automatic restoration.
 
 `PUT /v1/utility/modifier-override` takes `enabled` and optional `interactive`. Enable Fn Lock separately through `/v1/controls/fn-lock`. With both enabled, holding either Ctrl, Shift or Alt temporarily selects function keys, then restores Fn Lock after the last modifier releases. This works outside the application window, including Wayland. Hold the modifier before the function key; very fast simultaneous presses can precede the firmware update. Fn Lock state returned by the API remains its logical state while paused.
 

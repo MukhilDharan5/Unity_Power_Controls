@@ -18,7 +18,7 @@ ROUTES = (
     ("POST", "/v1/controls/{key}/restore", "Restore this connection's original value; conservation also restores charging mode", "Interactive", "Control", True),
     ("GET", "/v1/power", "System power profile service, profiles, holds and conflicts", None, "Object", False),
     ("PUT", "/v1/power/profile", "Select a system profile or verified platform-profile fallback", "Profile", "Object", True),
-    ("GET", "/v1/utility", "Logical Fn Lock and modifier shortcut state", None, "Object", False),
+    ("GET", "/v1/utility", "Logical Fn Lock, Auto Fn Lock and modifier shortcut state", None, "Object", False),
     ("PUT", "/v1/utility/modifier-override", "Temporarily disable Fn Lock while Ctrl, Shift or Alt is held", "Modifier", "Object", True),
     ("GET", "/v1/preferences", "Every preference, default, type and permitted range", None, "Preferences", False),
     ("PATCH", "/v1/preferences", "Update supplied preferences; use Utility for modifier override", "PreferenceValues", "Preferences", True),
@@ -59,6 +59,7 @@ BOOL = {"type": "boolean"}
 STR = {"type": "string"}
 INTERACTIVE = dict(type="boolean", default=True, description="Allow a desktop Polkit prompt if this app has not already authenticated. False fails instead of prompting.")
 PREF_VALUES = {
+    "auto-fn-lock": BOOL,
     "appearance": {"type": "string", "enum": ["system", "light", "dark"]},
     **{k: BOOL for k in ("advanced-mode", "background-monitoring", "monitor-cpu", "monitor-gpu", "monitor-battery", "monitor-thermal", "launch-on-login", "remember-page", "notifications", "debug", "api-enabled", "automation-enabled", "refresh-automation", "apply-startup")},
     "refresh-interval": {"type": "integer", "minimum": 3, "maximum": 60},

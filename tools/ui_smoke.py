@@ -159,6 +159,7 @@ def validate_search():
     cap = app.hardware.capabilities.get("fn-lock")
     assert bool(app.poll_source) == bool(cap and cap.available), "Utility page does not respect keyboard state availability"
     validate_fn_lock()
+    validate_auto_fn_lock()
     validate_modifier_override()
     validate_admin_access()
     window.navigate("battery")
@@ -229,6 +230,72 @@ def validate_fn_lock():
         control.busy = False
         page.update(app.hardware, app.snapshot)
     print("PASS: Fn Lock state sync, both toggle directions, pending action, denied action, restore routing, missing helper and unavailable interface (fake writer; no hardware writes)", flush=True)
+
+
+def validate_auto_fn_lock():
+    page = app.window.pages["utility"]
+    toggle = page.auto_fn_lock
+    original = app.hardware, app.snapshot, app.helper_available, app.admin_unlocked
+    assert not app.settings.get_boolean("auto-fn-lock"), "Auto Fn Lock must default off"
+    try:
+        app.hardware = Hardware(supported_model=True, capabilities={"fn-lock": Capability("fn-lock", "Fn Lock", True, choices=("0", "1"))})
+        app.snapshot = Snapshot(controls={"fn-lock": "0"})
+        app.helper_available = True
+        app.admin_unlocked = False
+        with patch.object(app.actions, "submit") as actions, patch.object(app.media_worker, "submit") as media, \
+             patch.object(app.worker, "submit"), patch.object(app, "notify"):
+            page.update(app.hardware, app.snapshot)
+            assert toggle.get_visible() and toggle.get_sensitive() and not toggle.get_active()
+            app.snapshot.controls["fn-lock"] = "1"
+            page.update(app.hardware, app.snapshot)
+            assert not toggle.get_visible(), "Auto Fn Lock should be offered when Fn Lock is off"
+            app.snapshot.controls["fn-lock"] = "0"
+            page.update(app.hardware, app.snapshot)
+            toggle.set_active(True)
+            assert app.settings.get_boolean("auto-fn-lock") and app.held
+            media.call_args.args[1]((True, ""))
+            actions.assert_not_called()  # Background startup never prompts.
+            app.admin_unlocked = True
+            app.reconcile_auto_fn_lock()
+            assert app.auto_fn_lock_busy
+            actions.call_args.args[1](True)
+            assert app.auto_fn_lock_active and app.auto_fn_lock_requested
+            app.snapshot.controls["fn-lock"] = "1"
+            page.update(app.hardware, app.snapshot)
+            assert toggle.get_visible() and toggle.get_active(), "Automatic On must not hide its toggle"
+            app.poll_media()
+            media.call_args.args[1]((False, ""))
+            actions.call_args.args[1](False)
+            assert not app.auto_fn_lock_active and not app.auto_fn_lock_requested
+            # Leaving fullscreen while activation is in flight queues restoration.
+            app.media_fullscreen = True
+            app.reconcile_auto_fn_lock()
+            app.media_fullscreen = False
+            actions.call_args.args[1](True)
+            assert app.auto_fn_lock_busy
+            actions.call_args.args[1](False)
+            assert not app.auto_fn_lock_active
+            app.snapshot.controls["fn-lock"] = "0"
+            page.update(app.hardware, app.snapshot)
+            toggle.set_active(False)
+            if app.media_timer:
+                GLib.source_remove(app.media_timer)
+            app.poll_media()  # Disabled polling releases its timer.
+            assert not app.held
+            app.helper_available = False
+            page.update(app.hardware, app.snapshot)
+            assert not toggle.get_sensitive()
+    finally:
+        if app.media_timer:
+            GLib.source_remove(app.media_timer)
+            app.media_timer = 0
+        app.hardware, app.snapshot, app.helper_available, app.admin_unlocked = original
+        app.settings.set_boolean("auto-fn-lock", False)
+        app.auto_fn_lock_requested = app.auto_fn_lock_active = app.auto_fn_lock_busy = False
+        app.media_fullscreen = app.media_poll_busy = False
+        app.update_hold()
+        page.update(app.hardware, app.snapshot)
+    print("PASS: Auto Fn Lock visibility, saved opt-in, background hold, deferred authorization, fullscreen entry/exit and in-flight restoration (fake helper)", flush=True)
 
 
 def validate_modifier_override():
@@ -343,6 +410,7 @@ def activated(*_):
 
 app.connect_after("activate", activated)
 with patch("ideapad_control_center.app.unlock_controls", return_value=True) as unlock, \
+     patch("ideapad_control_center.app.set_media_fn_lock", side_effect=AssertionError("Unexpected hardware request")), \
      patch("ideapad_control_center.app.set_modifier_override", side_effect=AssertionError("Unexpected hardware request")), \
      patch("ideapad_control_center.app.modifier_override_status", side_effect=lambda: {"enabled": app.modifier_override_active, "paused": False, "logical_value": "", "error": ""}):
     status = app.run([sys.argv[0]])

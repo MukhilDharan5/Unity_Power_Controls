@@ -1677,7 +1677,7 @@
     },
     "/v1/utility": {
       "get": {
-        "summary": "Logical Fn Lock and modifier shortcut state",
+        "summary": "Logical Fn Lock, Auto Fn Lock and modifier shortcut state",
         "operationId": "get_v1_utility",
         "responses": {
           "200": {
@@ -5033,6 +5033,9 @@
       "PreferenceValues": {
         "type": "object",
         "properties": {
+          "auto-fn-lock": {
+            "type": "boolean"
+          },
           "appearance": {
             "type": "string",
             "enum": [

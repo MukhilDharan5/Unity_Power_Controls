@@ -119,6 +119,8 @@ An application homepage has not been published, so AppStream validation downgrad
 make check
 # Run on a desktop session; opens and closes a validation window:
 python3 tools/ui_smoke.py
+# KDE fullscreen detection with a simulated media player; no hardware writes:
+python3 tools/media_smoke.py
 # Test display confirmation without display writes (fake writer in the test):
 python3 tools/display_lifecycle_smoke.py --case timeout
 python3 tools/display_lifecycle_smoke.py --case close
@@ -138,9 +140,13 @@ See [hardware analysis](docs/hardware-reference.md), [architecture and security]
 
 This is an unfinished project. Features and interfaces may change, and the existing test results apply only to the Lenovo IdeaPad Gaming 3 15ACH6 (82K2) and the documented test environment.
 
+When Fn Lock is off, **Utility → Auto Fn Lock** can temporarily turn it on for fullscreen media and turn it off again when you leave fullscreen. The option stays visible while enabled and continues with the window closed. It requires administrator access from Settings and the updated system helper. Disabling Auto Fn Lock, resetting preferences, quitting or disconnecting from the helper restores temporary changes. An explicit Fn Lock choice takes precedence; an already enabled Fn Lock is preserved. Modifier shortcuts still temporarily suspend Fn Lock while Ctrl, Shift or Alt is held.
+
+Fullscreen browser detection (including YouTube in browsers exposing MPRIS media controls) uses KDE Plasma's active fullscreen window and matches its application to the media player. Local players must expose MPRIS, such as VLC or an MPRIS-enabled mpv. Pausing keeps Fn Lock on until fullscreen ends. Detection normally updates within a second. On other desktops, detection requires the player's own MPRIS fullscreen report; browser fullscreen detection is unavailable there. Multiple windows belonging to the same browser cannot be distinguished by MPRIS, so background playback in that browser can match its fullscreen window. No video titles, URLs or window contents are read or stored.
+
 Visible sensors refresh every five seconds by default, configurable from three to sixty in Advanced mode. Basic mode samples only battery power and charging status on the Battery page while keeping control state updated. Other sensor telemetry remains exclusive to Advanced mode. Profile service state is cached for fifteen seconds; charging/boost/Fn Lock state for thirty seconds; compositor state for thirty seconds. The Utility page refreshes control state when Fn Lock is available; it reads that state every visible update while modifier shortcuts are enabled. An explicit control operation forces a fresh read. Hardware interfaces can be rescanned on the Hardware page.
 
-Monitoring pauses when minimized unless Advanced mode background monitoring or automation is enabled. Background sampling uses a thirty-second interval and skips GPU sensors. Enabling automation, modifier shortcuts or the local API holds the application open after the window closes; **Quit** stops it. Autostart runs quietly when any of these are enabled. Background startup waits for visible administrator authentication or explicit API Unlock before resuming modifier shortcuts. API clients can request fresh telemetry independently of UI mode and visibility. Power source rules can take up to thirty seconds to detect a transition with the window closed.
+Monitoring pauses when minimized unless Advanced mode background monitoring or automation is enabled. Background sampling uses a thirty-second interval and skips GPU sensors. Enabling automation, Auto Fn Lock, modifier shortcuts or the local API holds the application open after the window closes; **Quit** stops it. Autostart runs quietly when any of these are enabled. Background startup waits for visible administrator authentication or explicit API Unlock before resuming keyboard automation. API clients can request fresh telemetry independently of UI mode and visibility. Power source rules can take up to thirty seconds to detect a transition with the window closed.
 
 Startup application of saved preferences is separately opt-in. Manual choices are respected until the next AC/battery transition. Configure a source profile as **Keep current profile** if another desktop service already handles it. Active profile holds, advertised battery-aware management and detected TLP/tuned ownership prevent conflicting direct control. Undeclared scripts cannot be detected; disable overlapping rules yourself.
 

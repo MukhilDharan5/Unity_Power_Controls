@@ -57,3 +57,7 @@ def set_modifier_override(enabled, interactive=True):
 def modifier_override_status():
     values = invoke("GetModifierOverride", None, False, full_reply=True)
     return dict(zip(("enabled", "paused", "logical_value", "error"), values))
+
+
+def set_media_fn_lock(active):
+    return invoke("SetMediaFnLock", GLib.Variant("(b)", (active,)), False)

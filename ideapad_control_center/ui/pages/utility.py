@@ -9,6 +9,9 @@ class UtilityPage(Page):
         keyboard = self.group("Keyboard")
         self.fn_lock = ControlSwitch(app, "fn-lock", "Fn Lock", "Switch between function keys and media shortcuts; same as Fn + Esc")
         self.control(keyboard, self.fn_lock.row)
+        self.auto_fn_lock = Adw.SwitchRow(title="Auto Fn Lock")
+        self.control(keyboard, self.auto_fn_lock)
+        self.auto_fn_lock.connect("notify::active", self.auto_changed)
         self.restore_fn_lock = self.button(keyboard, "Restore Fn Lock", "Restore the setting saved before this application changed it", "Restore", lambda *_: app.restore_control("fn-lock"))
         self.fn_lock.connect("notify::sensitive", lambda row, _: self.restore_fn_lock.set_sensitive(row.get_sensitive()))
         shortcuts = self.group("Function key shortcuts", "Works in other apps and with this window closed. Choose Quit to stop. Hold the modifier before pressing a function key, such as Alt + F4.")
@@ -21,6 +24,10 @@ class UtilityPage(Page):
         if not self.syncing and row.get_sensitive() and not self.app.modifier_override_busy:
             self.app.change_modifier_override(row.get_active())
 
+    def auto_changed(self, row, *_):
+        if not self.syncing and row.get_sensitive():
+            self.app.settings.set_boolean("auto-fn-lock", row.get_active())
+
     def update(self, hw, snapshot):
         super().update(hw, snapshot)
         self.fn_lock.sync(hw, snapshot)
@@ -29,6 +36,17 @@ class UtilityPage(Page):
         available = bool(cap and cap.available and hw.supported_model and self.app.helper_available)
         self.syncing = True
         try:
+            auto_enabled = self.app.settings.get_boolean("auto-fn-lock")
+            auto_error = self.app.auto_fn_lock_error or self.app.media_detection_error
+            self.auto_fn_lock.set_visible(snapshot.controls.get("fn-lock") == "0" or auto_enabled or bool(auto_error))
+            self.auto_fn_lock.set_active(auto_enabled)
+            self.auto_fn_lock.set_sensitive(auto_enabled or (available and snapshot.controls.get("fn-lock") == "0"))
+            self.auto_fn_lock.set_subtitle(
+                "Updating Fn Lock…" if self.app.auto_fn_lock_busy else
+                auto_error if auto_error else
+                "Unlock administrator access in Settings to resume Auto Fn Lock" if auto_enabled and not self.app.admin_unlocked else
+                "Fn Lock is on for fullscreen media; it will turn off when you leave fullscreen" if self.app.auto_fn_lock_active else
+                "Turn Fn Lock on for fullscreen videos and off when you leave; continues with this window closed")
             if not self.app.modifier_override_busy:
                 self.modifier_override.set_active(self.app.modifier_override_active)
             self.modifier_override.set_sensitive(not self.app.modifier_override_busy and not self.app.admin_unlock_busy and

@@ -101,7 +101,11 @@ class Backend:
 
     def utility(self):
         a = self.app
-        return dict(fn_lock=self.control("fn-lock"), modifier_override=dict(preferred=a.settings.get_boolean("fn-lock-modifier-override"), enabled=a.modifier_override_active, busy=a.modifier_override_busy, paused=a.snapshot.utility.get("paused", False), error=a.modifier_override_error))
+        return dict(fn_lock=self.control("fn-lock"),
+            auto_fn_lock=dict(enabled=a.settings.get_boolean("auto-fn-lock"), active=a.auto_fn_lock_active,
+                              fullscreen_media=a.media_fullscreen, busy=a.auto_fn_lock_busy,
+                              error=a.auto_fn_lock_error or a.media_detection_error),
+            modifier_override=dict(preferred=a.settings.get_boolean("fn-lock-modifier-override"), enabled=a.modifier_override_active, busy=a.modifier_override_busy, paused=a.snapshot.utility.get("paused", False), error=a.modifier_override_error))
 
     def control(self, key):
         a = self.app

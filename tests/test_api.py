@@ -162,6 +162,8 @@ class FakeApp:
         self.snapshot = Snapshot(metrics={"battery-power": Metric(12.5, "W", "kernel", False, "")}, controls={"fn-lock": "1", "cpu-boost": "0"}, timestamp=time.time(), power={"available": True, "active": "balanced"})
         self.helper_available, self.admin_unlocked, self.admin_unlock_busy = True, False, False
         self.modifier_override_active, self.modifier_override_busy, self.modifier_override_error = False, False, ""
+        self.auto_fn_lock_active = self.auto_fn_lock_busy = self.media_fullscreen = False
+        self.auto_fn_lock_error = self.media_detection_error = ""
         self.reader, self.window, self.api_server = object(), None, None
         self.automation, self.log = Automation(), EventLog()
         self.actions = self.worker = ImmediateWorker()

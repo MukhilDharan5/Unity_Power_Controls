@@ -1,6 +1,6 @@
 Name:           ideapad-control-center
 Version:        0.1.0
-Release:        7%{?dist}
+Release:        8%{?dist}
 Summary:        Singularity Control Center hardware settings for Lenovo IdeaPad laptops
 License:        GPL-3.0-or-later AND CC0-1.0
 Source0:        %{name}-%{version}.tar.gz
@@ -79,6 +79,10 @@ make check
 %{_unitdir}/ideapad-control-center-helper.service
 
 %changelog
+* Thu Oct 15 2026 Singularity Control Center contributors - 0.1.0-8
+- Add Auto Fn Lock for fullscreen browser and local media playback
+- Restore temporary media activation on exit, disable and app disconnect
+
 * Mon Oct 12 2026 Singularity Control Center contributors - 0.1.0-7
 - Rename application, desktop metadata, authentication prompts and API documentation
 

@@ -28,6 +28,8 @@ class Worker:
             fn(value)
         return GLib.SOURCE_REMOVE
 
-    def close(self):
+    def close(self, finalizer=None):
         self.closed = True
-        self.pool.shutdown(wait=False, cancel_futures=True)
+        if finalizer:
+            self.pool.submit(finalizer)
+        self.pool.shutdown(wait=False, cancel_futures=finalizer is None)

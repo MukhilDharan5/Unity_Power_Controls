@@ -18,6 +18,7 @@
     <key name="api-port" type="u"><default>8765</default><range min="1024" max="65535"/><summary>Local HTTP API port</summary></key>
     <key name="automation-enabled" type="b"><default>false</default><summary>Run optional automation</summary></key>
     <key name="fn-lock-modifier-override" type="b"><default>false</default><summary>Temporarily disable Fn Lock while Ctrl, Shift or Alt is held</summary></key>
+    <key name="auto-fn-lock" type="b"><default>false</default><summary>Temporarily enable Fn Lock for fullscreen media</summary></key>
     <key name="battery-profile" type="s"><default>'power-saver'</default><choices><choice value="none"/><choice value="power-saver"/><choice value="balanced"/><choice value="performance"/></choices><summary>Profile on battery</summary></key>
     <key name="ac-profile" type="s"><default>'balanced'</default><choices><choice value="none"/><choice value="power-saver"/><choice value="balanced"/><choice value="performance"/></choices><summary>Profile on AC</summary></key>
     <key name="refresh-automation" type="b"><default>false</default><summary>Switch panel refresh rate on power changes</summary></key>

@@ -22,6 +22,7 @@ class AuthorizationTests(unittest.TestCase):
         self.helper.bus = object()
         self.helper.writer = MagicMock()
         self.helper.modifiers = MagicMock()
+        self.helper.media = MagicMock()
         self.helper.authorized_senders = {}
         self.invocation = MagicMock()
         self.idle = patch("ideapad_control_center.helper.service.GLib.idle_add", side_effect=lambda fn, *args: fn(*args))
@@ -128,6 +129,21 @@ class AuthorizationTests(unittest.TestCase):
             self.helper.execute(":1.99", "SetModifierOverride", (True, True), self.invocation)
         self.helper.modifiers.set_enabled.assert_not_called()
         self.invocation.return_dbus_error.assert_called_once()
+
+    def test_media_activation_never_prompts_or_bypasses_authorization(self):
+        with patch("ideapad_control_center.helper.service.call", side_effect=[(1000,), authorization_reply(False)]) as call:
+            self.helper.execute(":1.99", "SetMediaFnLock", (True,), self.invocation)
+        self.assertEqual(call.call_args.args[5].unpack()[3], 0)
+        self.helper.media.set_active.assert_not_called()
+        self.invocation.return_dbus_error.assert_called_once()
+
+    def test_media_activation_reuses_unlocked_connection(self):
+        self.helper.authorized_senders[":1.99"] = 1000
+        self.helper.media.set_active.return_value = True
+        with patch("ideapad_control_center.helper.service.call", return_value=(1000,)):
+            self.helper.execute(":1.99", "SetMediaFnLock", (True,), self.invocation)
+        self.helper.media.set_active.assert_called_once_with(":1.99", True)
+        self.assertEqual(self.invocation.return_value.call_args.args[0].unpack(), (True,))
 
     def test_modifier_listener_reuses_admin_session(self):
         self.helper.authorized_senders[":1.99"] = 1000

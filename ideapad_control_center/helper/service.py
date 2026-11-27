@@ -9,6 +9,7 @@ from .. import APP_ID
 from ..integrations.dbus import call, names
 from .writer import CONTROLS, ValidatedWriter
 from .modifiers import ModifierOverride
+from .media import MediaFnLock
 
 BUS_NAME = APP_ID + ".Helper"
 OBJECT_PATH = "/io/github/ideapadcontrolcenter/Helper"
@@ -21,6 +22,8 @@ XML = f"""<node><interface name="{BUS_NAME}">
 <method name="GetModifierOverride"><arg type="b" direction="out" name="enabled"/>
 <arg type="b" direction="out" name="paused"/><arg type="s" direction="out" name="logical_value"/>
 <arg type="s" direction="out" name="error"/></method>
+<method name="SetMediaFnLock"><arg type="b" direction="in" name="active"/>
+<arg type="b" direction="out" name="changed"/></method>
 <method name="SetControl"><arg type="s" direction="in" name="control"/>
 <arg type="s" direction="in" name="value"/><arg type="b" direction="in" name="interactive"/>
 <arg type="s" direction="out" name="previous"/></method>
@@ -35,6 +38,7 @@ class Helper:
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="polkit-helper")
         self.writer = ValidatedWriter(profile_managed=self.managed)
         self.modifiers = ModifierOverride(self.writer)
+        self.media = MediaFnLock(self.writer)
         self.authorized_senders = {}
         self.loop = GLib.MainLoop()
         self.bus.register_object(OBJECT_PATH, Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], self.invoke, None, None)
@@ -51,6 +55,7 @@ class Helper:
         name, old, new = params.unpack()
         if name.startswith(":") and old and not new:
             try:
+                self.media.forget(name)
                 self.modifiers.forget(name)
             except (OSError, ValueError):
                 pass
@@ -59,6 +64,7 @@ class Helper:
     def forget(self, sender):
         self.authorized_senders.pop(sender, None)
         try:
+            self.media.forget(sender)
             self.modifiers.forget(sender)
         finally:
             self.writer.forget(sender)
@@ -91,6 +97,11 @@ class Helper:
 
     def execute(self, sender, method, args, invocation):
         try:
+            if method == "SetMediaFnLock":
+                self.authorize(sender, False)
+                changed = self.media.set_active(sender, args[0])
+                GLib.idle_add(invocation.return_value, GLib.Variant("(b)", (changed,)))
+                return
             if method == "GetModifierOverride":
                 GLib.idle_add(invocation.return_value, GLib.Variant("(bbss)", self.modifiers.status(sender)))
                 return
@@ -126,10 +137,11 @@ def main():
     try:
         helper.loop.run()
     finally:
-        try:
-            helper.modifiers.close()
-        except (OSError, ValueError):
-            pass
+        for manager in (helper.media, helper.modifiers):
+            try:
+                manager.close()
+            except (OSError, ValueError):
+                pass
         helper.pool.shutdown(wait=True, cancel_futures=True)
         Gio.bus_unown_name(owner)
 

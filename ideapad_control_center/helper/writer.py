@@ -16,6 +16,7 @@ class ValidatedWriter:
         self.originals = {}
         self.lock = threading.RLock()
         self.fn_override = None
+        self.media_override = None
 
     def target(self, key, value):
         if key not in CONTROLS:
@@ -56,7 +57,7 @@ class ValidatedWriter:
     def write_attribute(path, value):
         path.write_text(value + "\n")
 
-    def set(self, owner, key, value):
+    def set(self, owner, key, value, *, temporary=False):
         with self.lock:
             path = self.target(key, value)
             actual_previous = self.current(path, key)
@@ -64,9 +65,12 @@ class ValidatedWriter:
             previous = override.logical(actual_previous) if override else actual_previous
             effective = override.effective(value) if override else value
             if previous == value and actual_previous == effective:
+                if key == "fn-lock" and self.media_override and not temporary:
+                    self.media_override.commit()
                 return previous
             # Preserve the first original for this D-Bus connection and helper lifetime.
-            self.originals.setdefault((owner, key), previous)
+            if not temporary:
+                self.originals.setdefault((owner, key), previous)
             try:
                 if actual_previous != effective:
                     self.write_attribute(path, effective)
@@ -74,6 +78,8 @@ class ValidatedWriter:
                     raise OSError("Kernel did not confirm the requested value")
                 if override:
                     override.accepted(value)
+                if key == "fn-lock" and self.media_override and not temporary:
+                    self.media_override.commit()
             except (OSError, ValueError):
                 try:
                     self.write_attribute(path, actual_previous)

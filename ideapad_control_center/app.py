@@ -13,12 +13,13 @@ from .async_utils import Worker
 from .automation import Automation, Rules
 from .diagnostics import EventLog, export
 from .hardware.controls import (disconnect_controls, helper_available, modifier_override_status, restore_control,
-                                set_control, set_modifier_override, unlock_controls)
+                                set_control, set_media_fn_lock, set_modifier_override, unlock_controls)
 from .hardware.discovery import discover
 from .hardware.model import Hardware, Snapshot
 from .hardware.monitor import Reader
 from .integrations.display import DisplayService
 from .integrations.power import PowerService
+from .integrations.media import MediaService
 from .settings import load_settings, set_autostart
 
 
@@ -43,6 +44,17 @@ class Application(Adw.Application):
         self.settings = load_settings()
         self.worker = Worker()
         self.actions = Worker()
+        self.media_worker = Worker()
+        self.media_service = MediaService()
+        self.media_timer = 0
+        self.media_poll_busy = False
+        self.media_fullscreen = False
+        self.auto_fn_lock_requested = False
+        self.auto_fn_lock_active = False
+        self.auto_fn_lock_busy = False
+        self.auto_fn_lock_error = ""
+        self.auto_fn_lock_retry_at = 0
+        self.media_detection_error = ""
         self.power_service = PowerService()
         self.display_service = DisplayService()
         self.automation = Automation()
@@ -88,6 +100,7 @@ class Application(Adw.Application):
         self.apply_appearance()
         self.update_hold()
         self.configure_api()
+        self.configure_auto_fn_lock()
 
     def do_command_line(self, command_line):
         options = command_line.get_options_dict()
@@ -104,7 +117,7 @@ class Application(Adw.Application):
                 command_line.printerr(self.api_error + "\n")
                 return 1
         if options.contains("background") or options.contains("api"):
-            if self.settings.get_boolean("automation-enabled") or self.settings.get_boolean("fn-lock-modifier-override") or self.settings.get_boolean("api-enabled"):
+            if self.settings.get_boolean("automation-enabled") or self.settings.get_boolean("fn-lock-modifier-override") or self.settings.get_boolean("auto-fn-lock") or self.settings.get_boolean("api-enabled"):
                 self.rediscover()
             return 0
         self.activate()
@@ -151,19 +164,96 @@ class Application(Adw.Application):
             enabled = settings.get_boolean(key)
             if not self.modifier_override_busy and enabled != self.modifier_override_active and self.admin_unlocked:
                 self.change_modifier_override(enabled)
+        if key == "auto-fn-lock":
+            self.configure_auto_fn_lock()
         if key not in ("last-page", "saved-profile"):
             if self.window:
                 self.window.update()
             self.schedule_poll(immediate=True)
 
     def update_hold(self):
-        enabled = self.settings.get_boolean("automation-enabled") or self.settings.get_boolean("fn-lock-modifier-override") or self.modifier_override_active or self.settings.get_boolean("api-enabled")
+        enabled = (self.settings.get_boolean("automation-enabled") or self.settings.get_boolean("fn-lock-modifier-override") or
+                   self.modifier_override_active or self.settings.get_boolean("auto-fn-lock") or self.auto_fn_lock_busy or
+                   self.auto_fn_lock_requested or self.settings.get_boolean("api-enabled"))
         if enabled and not self.held:
             self.hold()
             self.held = True
         elif not enabled and self.held:
             self.release()
             self.held = False
+
+    def configure_auto_fn_lock(self):
+        enabled = self.settings.get_boolean("auto-fn-lock")
+        self.update_hold()
+        if enabled or self.auto_fn_lock_requested or self.auto_fn_lock_busy:
+            if not self.media_timer:
+                self.media_timer = GLib.timeout_add_seconds(1, self.poll_media)
+        if enabled:
+            self.poll_media()
+        else:
+            self.media_fullscreen = False
+            self.media_detection_error = ""
+            self.media_worker.submit(self.media_service.close, lambda _: None)
+            self.reconcile_auto_fn_lock()
+
+    def poll_media(self):
+        if not self.settings.get_boolean("auto-fn-lock"):
+            self.reconcile_auto_fn_lock()
+            if not self.auto_fn_lock_requested and not self.auto_fn_lock_busy:
+                self.media_timer = 0
+                return GLib.SOURCE_REMOVE
+            return GLib.SOURCE_CONTINUE
+        if self.media_poll_busy:
+            return GLib.SOURCE_CONTINUE
+        self.media_poll_busy = True
+        def sampled(result):
+            self.media_poll_busy = False
+            if not self.settings.get_boolean("auto-fn-lock"):
+                return
+            self.media_fullscreen, self.media_detection_error = result
+            self.reconcile_auto_fn_lock()
+            if self.window:
+                self.window.update()
+        def failed(error):
+            sampled((False, "Media detection is unavailable"))
+        self.media_worker.submit(self.media_service.read, sampled, failed)
+        return GLib.SOURCE_CONTINUE
+
+    def reconcile_auto_fn_lock(self):
+        desired = self.settings.get_boolean("auto-fn-lock") and self.media_fullscreen
+        if self.auto_fn_lock_busy or desired == self.auto_fn_lock_requested or time.monotonic() < self.auto_fn_lock_retry_at:
+            return
+        if desired and not self.admin_unlocked:
+            return
+        self.auto_fn_lock_busy = True
+        self.auto_fn_lock_error = ""
+        self.update_hold()
+        def changed(active):
+            self.auto_fn_lock_busy = False
+            self.auto_fn_lock_requested = desired
+            self.auto_fn_lock_active = bool(active)
+            self.update_hold()
+            # Refresh only control state, without reading unrelated sensors.
+            if self.reader:
+                self.worker.submit(lambda: self.read_snapshot(set(), force=True),
+                                   lambda snap: self.action_refreshed(snap, None))
+            self.reconcile_auto_fn_lock()
+            if self.window:
+                self.window.update()
+        def failed(error):
+            self.auto_fn_lock_busy = False
+            self.auto_fn_lock_error = str(error)
+            # Do not repeatedly attempt a failed activation. A new media session
+            # can retry; a failed restoration retains its hold and can be retried.
+            if desired:
+                self.auto_fn_lock_requested = True
+            else:
+                self.auto_fn_lock_retry_at = time.monotonic() + 30
+            self.update_hold()
+            self.action_failed(error, None, automatic=True)
+            if self.window:
+                self.window.update()
+        self.actions.submit(lambda: set_media_fn_lock(desired), changed, failed)
 
     def configure_api(self):
         enabled = self.settings.get_boolean("api-enabled")
@@ -251,6 +341,7 @@ class Application(Adw.Application):
                 self.window.update()
             if self.admin_unlocked and self.settings.get_boolean("fn-lock-modifier-override"):
                 self.change_modifier_override(True)
+            self.reconcile_auto_fn_lock()
             waiters, self.admin_waiters = self.admin_waiters, []
             for callback, _ in waiters:
                 if callback:
@@ -594,7 +685,7 @@ class Application(Adw.Application):
     def reset_settings(self):
         if not self.window:
             return
-        dialog = Adw.AlertDialog(heading="Restore Application Defaults?", body="Preferences and power source rules will be reset and modifier shortcuts will stop. Use Utility, Battery or Performance to restore hardware settings.")
+        dialog = Adw.AlertDialog(heading="Restore Application Defaults?", body="Preferences and power source rules will be reset. Auto Fn Lock and modifier shortcuts will stop and restore temporary changes. Use Utility, Battery or Performance to restore other hardware settings.")
         dialog.add_response("cancel", "Cancel")
         dialog.add_response("restore", "Restore Defaults")
         dialog.set_close_response("cancel")
@@ -620,6 +711,9 @@ class Application(Adw.Application):
             self.api_server = None
         if self.poll_source:
             GLib.source_remove(self.poll_source)
+        if self.media_timer:
+            GLib.source_remove(self.media_timer)
+        self.media_worker.close(self.media_service.close)
         if self.admin_unlocked or self.modifier_override_busy:
             try:
                 disconnect_controls()
