@@ -159,3 +159,7 @@ The app reports the first present system battery and the first CPU frequency pol
 ## License
 
 Application source and icon: GPL-3.0-or-later. AppStream metadata: CC0-1.0. The supplied ArchWiki article remains external reference material under its own license; the project does not redistribute it.
+
+## Relationship to other Unity projects
+
+Singularity Control Center is a standalone Lenovo hardware settings app. [PowerGuardian](https://github.com/MukhilDharan5/Unity_Power_Guardian) is a separate Linux power-management application, and [SimpleScheduler](https://github.com/MukhilDharan5/Unity_Scheduler) can discover application-related scripts. Neither Unity pairing nor the Unity connectivity daemon is required for this app. See the [Unity hub](https://github.com/MukhilDharan5/Unity) for the wider project family.
