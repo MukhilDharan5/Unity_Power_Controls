@@ -1,4 +1,10 @@
 build/
+**/bin/
+**/obj/
+**/publish/
+**/dist/
+**/TestResults/
+**/.tools/
 __pycache__/
 *.py[cod]
 .venv/
